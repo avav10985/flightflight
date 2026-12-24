@@ -42,7 +42,7 @@
 
 // ====== 階段開關(感測器接好就改 1) ======
 #define ENABLE_BMP280    1
-#define ENABLE_VL53L0X   1
+#define ENABLE_VL53L0X   0   // 2026-12-25 關:rangingTest() 阻塞讀取,4 顆約 132ms,迴圈會掉到約 6Hz。避障要用時先改非阻塞讀取
 #define ENABLE_HMC5883   1   // GY-271 磁力計(2026-06-06 加,Mode 02 用)
 
 #include <Wire.h>
@@ -681,7 +681,10 @@ void readGPS() {
 
 #if ENABLE_BMP280
 void readBMP280() {
-  if (!bmp280OK) return;
+  static unsigned long lastBmpRead = 0;
+  // 感測器約 0.5 秒才更新一次(STANDBY_MS_500),每圈讀只是白佔約 1.1ms 的 I²C
+  if (!bmp280OK || millis() - lastBmpRead < 250) return;
+  lastBmpRead = millis();
   float h = bmp.readAltitude(1013.25);
   altitude_m = h - baseAltitude;   // 相對高度
 }
