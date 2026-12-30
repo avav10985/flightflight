@@ -1,5 +1,9 @@
 #include "FlightLink.h"
 
+// 和 Drone_FC_Full 同樣的檢查:飛機會丟掉長度不對的封包
+static_assert(sizeof(Signal) == 12, "Signal 在空中是 12 bytes(paramID 後補 1 byte 對齊)");
+static_assert(sizeof(Telemetry) == 32, "Telemetry 必須是 32 bytes(ACK payload 上限)");
+
 bool FlightLink::begin() {
   bool ok = radio_.begin();
   radio_.openWritingPipe(pipe_);

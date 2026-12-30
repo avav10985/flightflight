@@ -17,6 +17,8 @@ public:
     pinMode(SHOULDER_L, INPUT_PULLUP);
     pinMode(SHOULDER_R, INPUT_PULLUP);
     analogReadResolution(12);
+    centerPitch_ = readCenter(J_PITCH);
+    centerRoll_  = readCenter(J_ROLL);
   }
 
   // 兩位數 mode 編碼:A 十位 + B 個位
@@ -39,10 +41,10 @@ public:
   // 選單/媒體清單捲動用的 pitch 位置(單次 analogRead,跟 data.pitch 同方向)
   int pitchPos() { return centerMap(analogRead(J_PITCH), REV_PITCH); }
 
-  static int centerMap(int raw, bool reverse) {
+  static int centerMap(int raw, bool reverse, int center = 2048) {
     raw = constrain(raw, 0, 4095);
-    int out = map(raw, 0, 4095, 0, 255);
-    return reverse ? 255 - out : out;
+    if (reverse) { raw = 4095 - raw; center = 4095 - center; }   // 先反再換算,中點才會剛好是 127
+    return raw < center ? map(raw, 0, center, 0, 127) : map(raw, center, 4095, 127, 255);
   }
 
 private:
@@ -51,6 +53,14 @@ private:
     long sum = 0;
     for (int i = 0; i < 12; i++) sum += analogRead(pin);
     return (int)(sum / 12);
+  }
+
+  // 搖桿放開時的實際中點,開機量一次(開機時不要碰右搖桿)。
+  // 2026-06-06 量到約 1930 而不是 2048,飛機會一直以為你推了 1.3°,起飛就往旁邊飄。
+  // 偏太多 = 開機時手推著搖桿 → 不採用
+  static int readCenter(int pin) {
+    int v = analogReadAvg(pin);
+    return abs(v - 2048) < 300 ? v : 2048;
   }
 
   static uint8_t readSwitch3(int pin) {
@@ -73,6 +83,7 @@ private:
     return BTN_NONE;
   }
 
+  int           centerPitch_  = 2048, centerRoll_ = 2048;
   int           lastBtn_      = BTN_NONE;
   uint8_t       lastMode_     = 255;
   unsigned long calHoldUntil_ = 0;

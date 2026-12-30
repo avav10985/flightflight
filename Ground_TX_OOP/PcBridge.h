@@ -25,15 +25,34 @@ struct PcCommand {
   uint8_t paramID;
   float   paramVal;
   uint8_t checksum;     // sum of bytes 1~11 取低 8 bit
+} __attribute__((packed));
+static_assert(sizeof(PcCommand) == 13, "PC 端送 13 bytes;沒加 packed 會被補成 16,永遠對不上");
+
+// 一次餵一個 byte。最近 13 bytes 剛好是「0xAA 開頭 + checksum 正確」才回 true。
+// 用滑動視窗:中途掉 byte 或資料裡剛好有 0xAA,下一包就會自己重新對齊。
+class PcFrameParser {
+public:
+  bool feed(uint8_t b, PcCommand& out) {
+    memmove(win_, win_ + 1, sizeof(win_) - 1);
+    win_[sizeof(win_) - 1] = b;
+    if (win_[0] != 0xAA) return false;
+    uint8_t sum = 0;
+    for (size_t i = 1; i < sizeof(win_) - 1; i++) sum += win_[i];
+    if (sum != win_[sizeof(win_) - 1]) return false;
+    memcpy(&out, win_, sizeof(out));
+    memset(win_, 0, sizeof(win_));   // 這包用掉了,下一包重新收
+    return true;
+  }
+private:
+  uint8_t win_[sizeof(PcCommand)] = {};
 };
 
 inline void pcBridgeUpdate(Signal& sig, const Telemetry& tele) {
-  // 從 USB Serial 讀 PC 指令,覆蓋 sig
-  if (Serial.available() >= (int)sizeof(PcCommand)) {
-    PcCommand cmd;
-    Serial.readBytes((uint8_t*)&cmd, sizeof(cmd));
-    if (cmd.startByte != 0xAA) return;
-    // TODO:checksum 驗證
+  // 從 USB Serial 讀 PC 指令,checksum 正確才覆蓋 sig
+  static PcFrameParser parser;
+  PcCommand cmd;
+  while (Serial.available()) {
+    if (!parser.feed(Serial.read(), cmd)) continue;
     sig.throttle = cmd.throttle;
     sig.pitch    = cmd.pitch;
     sig.roll     = cmd.roll;

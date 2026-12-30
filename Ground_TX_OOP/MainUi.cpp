@@ -131,17 +131,16 @@ void MainUi::drawFlightDynamic(uint8_t mode, const Signal& data) {
     lastModeDrawn = mode;
   }
 
-  // === 武裝狀態:只在改變時重畫 ===
-  static bool lastArmed = false;
-  static bool armedInit = false;
-  if (armed != lastArmed || !armedInit || flightDirty_) {
+  // === 武裝狀態:只在改變時重畫。1 秒沒收到飛機回傳 → 顯示「斷線」,不可停在舊的「已武」===
+  uint8_t st = !link_.linkFresh() ? 2 : armed ? 1 : 0;
+  static uint8_t lastSt = 255;
+  if (st != lastSt || flightDirty_) {
     tft_.fillRect(175, 0, 65, 32, TFT_NAVY);
     tft_.setFont(&fonts::efontTW_24);
-    tft_.setTextColor(armed ? TFT_RED : TFT_LIGHTGREY, TFT_NAVY);
+    tft_.setTextColor(st == 2 ? TFT_ORANGE : st == 1 ? TFT_RED : TFT_LIGHTGREY, TFT_NAVY);
     tft_.setCursor(180, 4);
-    tft_.print(armed ? "已武" : "安全");
-    lastArmed = armed;
-    armedInit = true;
+    tft_.print(st == 2 ? "斷線" : st == 1 ? "已武" : "安全");
+    lastSt = st;
   }
 
   // === 主體:已實作/未實作 切換時清主體 + 重畫 label ===
